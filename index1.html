@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Mini WePlay App</title>
+
+  <style>
+    body { margin:0; font-family:Arial; background:#0f172a; color:white; }
+
+    #header {
+      background:#1e293b;
+      padding:10px;
+      display:flex;
+      justify-content:space-between;
+    }
+
+    #chat {
+      height:65vh;
+      overflow:auto;
+      padding:10px;
+      display:flex;
+      flex-direction:column;
+    }
+
+    .msg {
+      background:#1e293b;
+      padding:10px;
+      margin:5px;
+      border-radius:10px;
+      max-width:70%;
+    }
+
+    .me {
+      background:#22c55e;
+      margin-left:auto;
+      color:black;
+    }
+
+    #inputBar {
+      position:fixed;
+      bottom:0;
+      width:100%;
+      display:flex;
+      background:#1e293b;
+      padding:10px;
+    }
+
+    input {
+      padding:10px;
+      margin:5px;
+      border:none;
+      border-radius:8px;
+    }
+
+    button {
+      padding:10px;
+      border:none;
+      border-radius:8px;
+      background:#3b82f6;
+      color:white;
+      cursor:pointer;
+    }
+
+    #status {
+      text-align:center;
+      color:yellow;
+      font-size:14px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div id="status">🔄 Connecting...</div>
+
+<!-- LOGIN -->
+<div id="auth" style="text-align:center; margin-top:50px;">
+  <h2>Login</h2>
+  <input id="email" placeholder="Email"><br>
+  <input id="password" type="password" placeholder="Password"><br>
+  <button onclick="signup()">Sign Up</button>
+  <button onclick="login()">Login</button>
+</div>
+
+<!-- APP -->
+<div id="app" style="display:none;">
+
+  <div id="header">
+    <span id="user"></span>
+    <button onclick="logout()">Logout</button>
+  </div>
+
+  <div style="padding:10px;">
+    <input id="username" placeholder="Set username">
+    <input id="photo" placeholder="Image URL">
+    <button onclick="saveProfile()">Save</button>
+  </div>
+
+  <div id="chat"></div>
+
+  <div id="inputBar">
+    <input id="msg" placeholder="Type message">
+    <button onclick="sendMsg()">Send</button>
+  </div>
+
+</div>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+<script>
+var firebaseConfig = {
+  apiKey: "AIzaSyBmQlCuMRGpT4cSdlvMDnW7fVlpgWzgaj0",
+  authDomain: "lappy-chat-app.firebaseapp.com",
+  databaseURL: "https://lappy-chat-app-21c1f-default-rtdb.firebaseio.com/",
+  projectId: "lappy-chat-app"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+var auth = firebase.auth();
+var db = firebase.database();
+
+const status = document.getElementById("status");
+
+// AUTH STATE
+auth.onAuthStateChanged(function(user){
+  if(user){
+    document.getElementById("auth").style.display="none";
+    document.getElementById("app").style.display="block";
+    document.getElementById("user").innerText = user.email;
+    status.innerText = "✅ Logged in";
+  } else {
+    document.getElementById("auth").style.display="block";
+    document.getElementById("app").style.display="none";
+    status.innerText = "🔒 Please login";
+  }
+});
+
+// SIGNUP
+function signup() {
+  auth.createUserWithEmailAndPassword(
+    email.value,
+    password.value
+  ).then(()=>{
+    alert("Account created");
+  }).catch(e=>{
+    alert(e.message);
+    status.innerText = "❌ " + e.message;
+  });
+}
+
+// LOGIN
+function login() {
+  auth.signInWithEmailAndPassword(
+    email.value,
+    password.value
+  ).catch(e=>{
+    alert(e.message);
+    status.innerText = "❌ " + e.message;
+  });
+}
+
+// LOGOUT
+function logout() {
+  auth.signOut();
+}
+
+// SAVE PROFILE
+function saveProfile(){
+  var user = auth.currentUser;
+
+  db.ref("users/"+user.uid).set({
+    name: username.value || "User",
+    photo: photo.value || ""
+  }).then(()=>{
+    status.innerText = "✅ Profile saved";
+  }).catch(e=>{
+    status.innerText = "❌ " + e.message;
+  });
+}
+
+// SEND MESSAGE
+function sendMsg(){
+  var user = auth.currentUser;
+  var text = msg.value;
+
+  if(!text){
+    status.innerText = "⚠️ Empty message";
+    return;
+  }
+
+  db.ref("users/"+user.uid).once("value")
+  .then(snap=>{
+    var data = snap.val() || {};
+
+    return db.ref("messages").push({
+      uid:user.uid,
+      name:data.name || "User",
+      photo:data.photo || "",
+      message:text
+    });
+  })
+  .then(()=>{
+    msg.value="";
+    status.innerText = "✅ Message sent";
+  })
+  .catch(e=>{
+    status.innerText = "❌ " + e.message;
+  });
+}
+
+// RECEIVE MESSAGE
+db.ref("messages").on("child_added", function(snap){
+  var d = snap.val();
+
+  var div = document.createElement("div");
+  div.className="msg";
+
+  if(auth.currentUser && d.uid === auth.currentUser.uid){
+    div.className += " me";
+  }
+
+  div.innerHTML = `
+    <b>${d.name || "User"}</b><br>
+    ${d.message}
+  `;
+
+  var chatBox = document.getElementById("chat");
+  chatBox.appendChild(div);
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  status.innerText = "📩 Message received";
+}, function(error){
+  status.innerText = "❌ DB Error: " + error.message;
+});
+</script>
+
+</body>
+</html>
